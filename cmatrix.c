@@ -22,6 +22,9 @@
 */
 
 #define NCURSES_WIDECHAR 1
+#ifndef _XOPEN_SOURCE_EXTENDED
+#define _XOPEN_SOURCE_EXTENDED 1
+#endif
 
 #include <errno.h>
 #include <stdio.h>
@@ -34,6 +37,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <locale.h>
+#include <wchar.h>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -85,6 +89,7 @@ typedef struct cmatrix {
 int console = 0;
 int xwindow = 0;
 int lock = 0;
+int col_gap = 1;
 cmatrix **matrix = (cmatrix **) NULL;
 int *length = NULL;  /* Length of cols in each line */
 int *spaces = NULL;  /* Spaces left to fill */
@@ -146,8 +151,19 @@ void c_die(char *msg, ...) {
     exit(0);
 }
 
+static void add_matrix_char(int ch, int wide) {
+    if (wide) {
+        wchar_t char_array[2];
+        char_array[0] = (wchar_t) ch;
+        char_array[1] = 0;
+        addwstr(char_array);
+    } else {
+        addch(ch);
+    }
+}
+
 void usage(void) {
-    printf(" Usage: cmatrix -[abBcfhlsmVxk] [-u delay] [-C color] [-t tty] [-M message]\n");
+    printf(" Usage: cmatrix -[abBcfhlsmVxk] [-u delay] [-C color] [-g gap] [-t tty] [-M message]\n");
     printf(" -a: Asynchronous scroll\n");
     printf(" -b: Bold characters on\n");
     printf(" -B: All bold characters (overrides -b)\n");
@@ -167,6 +183,7 @@ void usage(void) {
     printf(" -r: rainbow mode\n");
     printf(" -m: lambda mode\n");
     printf(" -k: Characters change while scrolling. (Works without -o opt.)\n");
+    printf(" -g gap (0 - 4, default 1): Blank columns between streams\n");
     printf(" -t [tty]: Set tty to use\n");
 }
 
@@ -221,12 +238,12 @@ void var_init() {
 
     /* Make the matrix */
     for (i = 0; i <= LINES; i++) {
-        for (j = 0; j <= COLS - 1; j += 2) {
+        for (j = 0; j <= COLS - 1; j += col_gap + 1) {
             matrix[i][j].val = -1;
         }
     }
 
-    for (j = 0; j <= COLS - 1; j += 2) {
+    for (j = 0; j <= COLS - 1; j += col_gap + 1) {
         /* Set up spaces[] array of how many spaces to skip */
         spaces[j] = (int) rand() % LINES + 1;
 
@@ -339,7 +356,7 @@ int main(int argc, char *argv[]) {
 
     /* Many thanks to morph- (morph@jmss.com) for this getopt patch */
     opterr = 0;
-    while ((optchr = getopt(argc, argv, "abBcfhlLnrosmxkVM:u:C:t:")) != EOF) {
+    while ((optchr = getopt(argc, argv, "abBcfhlLnrosmxkVM:u:C:t:g:")) != EOF) {
         switch (optchr) {
         case 's':
             screensaver = 1;
@@ -424,6 +441,14 @@ int main(int argc, char *argv[]) {
             break;
         case 'k':
             changes = 1;
+            break;
+        case 'g':
+            col_gap = atoi(optarg);
+            if (col_gap < 0) {
+                col_gap = 0;
+            } else if (col_gap > 4) {
+                col_gap = 4;
+            }
             break;
         case 't':
             tty = optarg;
@@ -657,7 +682,7 @@ if (console) {
                 }
             }
         }
-        for (j = 0; j <= COLS - 1; j += 2) {
+        for (j = 0; j <= COLS - 1; j += col_gap + 1) {
             if ((count > updates[j] || asynch == 0) && pause == 0) {
 
                 /* I don't like old-style scrolling, yuck */
@@ -782,7 +807,7 @@ if (console) {
                     } else if (matrix[i][j].val == -1) {
                         addch(' ');
                     } else {
-                        addch(matrix[i][j].val);
+                        add_matrix_char(matrix[i][j].val, classic && !console && !xwindow);
                     }
 
                     attroff(COLOR_PAIR(COLOR_WHITE));
@@ -844,10 +869,7 @@ if (console) {
                              * So, construct a c-style string with the character
                              * and print that.
                              */
-                            wchar_t char_array[2];
-                            char_array[0] = matrix[i][j].val;
-                            char_array[1] = 0;
-                            addwstr(char_array);
+                            add_matrix_char(matrix[i][j].val, !console && !xwindow);
                         }
                         if (bold == 2 ||
                             (bold == 1 && matrix[i][j].val % 2 == 0)) {
