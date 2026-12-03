@@ -3,7 +3,7 @@
 CMatrix
 .SH SYNOPSIS
 .B cmatrix
-[\-abBflohnsmVx] [\-u update] [\-C color]
+[\-abBflohnsmVx] [\-u update] [\-C color] [\-g gap]
 .SH DESCRIPTION
 Shows a scrolling 'Matrix' like screen in Linux
 .SS OPTIONS
@@ -68,6 +68,9 @@ Add a message in the center of cmatrix
 .TP
 .I "\-t tty"
 Set tty to use
+.TP
+.I "\-g gap"
+Blank columns between streams (0 \- 4, default 1)
 .SS KEYSTROKES
 The following keystrokes are available during execution (unavailable in
 \-s mode)
