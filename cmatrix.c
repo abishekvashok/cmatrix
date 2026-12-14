@@ -632,9 +632,9 @@ if (console) {
                 case 'B':
                     bold = 2;
                     break;
-                case 'L':
-                    lock = 1;
-                    break;
+                /* fix: 'L' hotkey removed — one stray keypress used to enable
+                   lock mode, which had no in-app exit. Lock mode is reachable
+                   only via the explicit -L flag. */
                 case 'n':
                     bold = 0;
                     break;
