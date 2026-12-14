@@ -92,7 +92,8 @@ int *updates = NULL; /* What does this do again? */
 #ifndef _WIN32
 volatile sig_atomic_t signal_status = 0; /* Indicates a caught signal */
 #endif
-int quitseq = 0; /* typed-'quit' escape hatch for lock mode */
+int quitseq = 0;
+char *title_text = NULL; /* -T window title, OSC-0 before screen init */ /* typed-'quit' escape hatch for lock mode */
 
 int va_system(char *str, ...) {
 
@@ -148,7 +149,7 @@ void c_die(char *msg, ...) {
 }
 
 void usage(void) {
-    printf(" Usage: cmatrix -[abBcfhlsmVxk] [-u delay] [-C color] [-t tty] [-M message]\n");
+    printf(" Usage: cmatrix -[abBcfhlsmVxk] [-u delay] [-C color] [-t tty] [-M message] [-T title]\n");
     printf(" -a: Asynchronous scroll\n");
     printf(" -b: Bold characters on\n");
     printf(" -B: All bold characters (overrides -b)\n");
@@ -165,6 +166,7 @@ void usage(void) {
     printf(" -M [message]: Prints your message in the center of the screen. Overrides -L's default message.\n");
     printf(" -u delay (0 - 10, default 4): Screen update delay\n");
     printf(" -C [color]: Use this color for matrix (default green)\n");
+    printf(" -T [title]: Set the window title (also the terminal tab title)\n");
     printf(" -r: rainbow mode\n");
     printf(" -m: lambda mode\n");
     printf(" -k: Characters change while scrolling. (Works without -o opt.)\n");
@@ -343,7 +345,7 @@ int main(int argc, char *argv[]) {
 
     /* Many thanks to morph- (morph@jmss.com) for this getopt patch */
     opterr = 0;
-    while ((optchr = getopt(argc, argv, "abBcfhlLnrosmxkVM:u:C:t:")) != EOF) {
+    while ((optchr = getopt(argc, argv, "abBcfhlLnrosmxkVMT:u:C:t:")) != EOF) {
         switch (optchr) {
         case 's':
             screensaver = 1;
@@ -428,6 +430,9 @@ int main(int argc, char *argv[]) {
         case 'm':
             lambda = 1;
             break;
+        case 'T':
+            title_text = optarg;
+            break;
         case 'k':
             changes = 1;
             break;
@@ -471,7 +476,11 @@ int main(int argc, char *argv[]) {
             exit(EXIT_FAILURE);
         set_term(ttyscr);
     } else
-        initscr();
+        if (title_text != NULL && isatty(fileno(stdout))) {
+        printf("\033]0;%s\007", title_text);
+        fflush(stdout);
+    }
+    initscr();
     savetty();
     nonl();
 #ifdef _WIN32
