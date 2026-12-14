@@ -280,6 +280,8 @@ void resize_screen(void) {
         return;
     }
     result = ioctl(fd, TIOCGWINSZ, &win);
+    /* fix: the descriptor leaked on every resize before. */
+    close(fd);
     if (result == -1) {
         return;
     }
