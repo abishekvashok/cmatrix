@@ -481,6 +481,11 @@ int main(int argc, char *argv[]) {
 #ifndef _WIN32
     signal(SIGINT, sighandler);
     signal(SIGQUIT, sighandler);
+    /* fix: SIGTERM and SIGHUP previously had no handler; a plain kill (or a
+       closed terminal) bypassed finish() — ncurses' emergency handler is all
+       that ran, skipping the full terminal/font restore path. */
+    signal(SIGTERM, sighandler);
+    signal(SIGHUP, sighandler);
     signal(SIGWINCH, sighandler);
     signal(SIGTSTP, sighandler);
 #endif
@@ -552,7 +557,8 @@ if (console) {
     while (1) {
 #ifndef _WIN32
         /* Check for signals */
-        if (signal_status == SIGINT || signal_status == SIGQUIT) {
+        if (signal_status == SIGINT || signal_status == SIGQUIT ||
+            signal_status == SIGTERM || signal_status == SIGHUP) {
             if (lock != 1)
                 finish();
             /* exits */
