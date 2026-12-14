@@ -92,6 +92,7 @@ int *updates = NULL; /* What does this do again? */
 #ifndef _WIN32
 volatile sig_atomic_t signal_status = 0; /* Indicates a caught signal */
 #endif
+int quitseq = 0; /* typed-'quit' escape hatch for lock mode */
 
 int va_system(char *str, ...) {
 
@@ -393,7 +394,9 @@ int main(int argc, char *argv[]) {
             lock = 1;
             //if -M was used earlier, don't override it
             if (0 == strncmp(msg, "", 1)) {
-                msg = "Computer locked.";
+                /* fix: show the built-in escape hatch on screen; lock mode
+                   previously gave no in-app way out. */
+                msg = "Computer locked.  Type \"quit\" to exit.";
             }
             break;
         case 'M':
@@ -595,6 +598,23 @@ if (console) {
 #endif
                 finish();
             } else {
+                /* fix: lock mode previously had no in-app exit at all
+                   (SIGINT/QUIT/TERM/HUP and 'q' are all gated on lock != 1).
+                   A deliberately typed "quit" now exits even while locked —
+                   four distinct keystrokes, not fireable by accident. */
+                if (lock == 1) {
+                    if (keypress == 'q')
+                        quitseq = 1;
+                    else if (quitseq == 1 && keypress == 'u')
+                        quitseq = 2;
+                    else if (quitseq == 2 && keypress == 'i')
+                        quitseq = 3;
+                    else if (quitseq == 3 && keypress == 't')
+                        finish();   /* exits */
+                    else if (keypress != 'u' && keypress != 'i' &&
+                             keypress != 't')
+                        quitseq = 0;
+                }
                 switch (keypress) {
 #ifdef _WIN32
                 case 3: /* Ctrl-C. Fall through */
