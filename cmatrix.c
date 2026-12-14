@@ -438,6 +438,13 @@ int main(int argc, char *argv[]) {
     _putenv_s("TERM", "");
 #endif
 
+    /* fix: floor the render delay. napms(update*10) with update 0 or 1 is an
+       unbounded fullscreen repaint flood (measured: ~34 MB to the pty in 3 s
+       at -u 0 vs ~0.3 MB at -u 2) — enough to stall a desktop session. */
+    if (update < 2) {
+        update = 2;
+    }
+
     if (force && strcmp("linux", getenv("TERM"))) {
 #ifdef _WIN32
         SetEnvironmentVariableW(L"TERM", L"linux");
@@ -616,6 +623,9 @@ if (console) {
                 case '8': /* Fall through */
                 case '9':
                     update = keypress - 48;
+                    if (update < 2) {
+                        update = 2; /* same floor as the -u flag */
+                    }
                     break;
                 case '!':
                     mcolor = COLOR_RED;
