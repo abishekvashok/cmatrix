@@ -322,6 +322,7 @@ int main(int argc, char *argv[]) {
     int bold = 0;
     int force = 0;
     int firstcoldone = 0;
+    char *term_env;
     int oldstyle = 0;
     int random = 0;
     int update = 4;
@@ -448,7 +449,8 @@ int main(int argc, char *argv[]) {
         update = 2;
     }
 
-    if (force && strcmp("linux", getenv("TERM"))) {
+    term_env = getenv("TERM");
+    if (force && (!term_env || strcmp("linux", term_env))) {
 #ifdef _WIN32
         SetEnvironmentVariableW(L"TERM", L"linux");
 #else
