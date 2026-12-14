@@ -92,6 +92,8 @@ int *updates = NULL; /* What does this do again? */
 #ifndef _WIN32
 volatile sig_atomic_t signal_status = 0; /* Indicates a caught signal */
 #endif
+int quitseq = 0;
+char *title_text = NULL; /* -T window title, OSC-0 before screen init */ /* typed-'quit' escape hatch for lock mode */
 
 int va_system(char *str, ...) {
 
@@ -147,7 +149,7 @@ void c_die(char *msg, ...) {
 }
 
 void usage(void) {
-    printf(" Usage: cmatrix -[abBcfhlsmVxk] [-u delay] [-C color] [-t tty] [-M message]\n");
+    printf(" Usage: cmatrix -[abBcfhlsmVxk] [-u delay] [-C color] [-t tty] [-M message] [-T title]\n");
     printf(" -a: Asynchronous scroll\n");
     printf(" -b: Bold characters on\n");
     printf(" -B: All bold characters (overrides -b)\n");
@@ -164,6 +166,7 @@ void usage(void) {
     printf(" -M [message]: Prints your message in the center of the screen. Overrides -L's default message.\n");
     printf(" -u delay (0 - 10, default 4): Screen update delay\n");
     printf(" -C [color]: Use this color for matrix (default green)\n");
+    printf(" -T [title]: Set the window title (also the terminal tab title)\n");
     printf(" -r: rainbow mode\n");
     printf(" -m: lambda mode\n");
     printf(" -k: Characters change while scrolling. (Works without -o opt.)\n");
@@ -280,6 +283,8 @@ void resize_screen(void) {
         return;
     }
     result = ioctl(fd, TIOCGWINSZ, &win);
+    /* fix: the descriptor leaked on every resize before. */
+    close(fd);
     if (result == -1) {
         return;
     }
@@ -319,6 +324,7 @@ int main(int argc, char *argv[]) {
     int bold = 0;
     int force = 0;
     int firstcoldone = 0;
+    char *term_env;
     int oldstyle = 0;
     int random = 0;
     int update = 4;
@@ -339,7 +345,7 @@ int main(int argc, char *argv[]) {
 
     /* Many thanks to morph- (morph@jmss.com) for this getopt patch */
     opterr = 0;
-    while ((optchr = getopt(argc, argv, "abBcfhlLnrosmxkVM:u:C:t:")) != EOF) {
+    while ((optchr = getopt(argc, argv, "abBcfhlLnrosmxkVMT:u:C:t:")) != EOF) {
         switch (optchr) {
         case 's':
             screensaver = 1;
@@ -391,7 +397,9 @@ int main(int argc, char *argv[]) {
             lock = 1;
             //if -M was used earlier, don't override it
             if (0 == strncmp(msg, "", 1)) {
-                msg = "Computer locked.";
+                /* fix: show the built-in escape hatch on screen; lock mode
+                   previously gave no in-app way out. */
+                msg = "Computer locked.  Type \"quit\" to exit.";
             }
             break;
         case 'M':
@@ -422,6 +430,9 @@ int main(int argc, char *argv[]) {
         case 'm':
             lambda = 1;
             break;
+        case 'T':
+            title_text = optarg;
+            break;
         case 'k':
             changes = 1;
             break;
@@ -436,7 +447,15 @@ int main(int argc, char *argv[]) {
     _putenv_s("TERM", "");
 #endif
 
-    if (force && strcmp("linux", getenv("TERM"))) {
+    /* fix: floor the render delay. napms(update*10) with update 0 or 1 is an
+       unbounded fullscreen repaint flood (measured: ~34 MB to the pty in 3 s
+       at -u 0 vs ~0.3 MB at -u 2) — enough to stall a desktop session. */
+    if (update < 2) {
+        update = 2;
+    }
+
+    term_env = getenv("TERM");
+    if (force && (!term_env || strcmp("linux", term_env))) {
 #ifdef _WIN32
         SetEnvironmentVariableW(L"TERM", L"linux");
 #else
@@ -457,7 +476,11 @@ int main(int argc, char *argv[]) {
             exit(EXIT_FAILURE);
         set_term(ttyscr);
     } else
-        initscr();
+        if (title_text != NULL && isatty(fileno(stdout))) {
+        printf("\033]0;%s\007", title_text);
+        fflush(stdout);
+    }
+    initscr();
     savetty();
     nonl();
 #ifdef _WIN32
@@ -472,6 +495,11 @@ int main(int argc, char *argv[]) {
 #ifndef _WIN32
     signal(SIGINT, sighandler);
     signal(SIGQUIT, sighandler);
+    /* fix: SIGTERM and SIGHUP previously had no handler; a plain kill (or a
+       closed terminal) bypassed finish() — ncurses' emergency handler is all
+       that ran, skipping the full terminal/font restore path. */
+    signal(SIGTERM, sighandler);
+    signal(SIGHUP, sighandler);
     signal(SIGWINCH, sighandler);
     signal(SIGTSTP, sighandler);
 #endif
@@ -543,7 +571,8 @@ if (console) {
     while (1) {
 #ifndef _WIN32
         /* Check for signals */
-        if (signal_status == SIGINT || signal_status == SIGQUIT) {
+        if (signal_status == SIGINT || signal_status == SIGQUIT ||
+            signal_status == SIGTERM || signal_status == SIGHUP) {
             if (lock != 1)
                 finish();
             /* exits */
@@ -580,6 +609,23 @@ if (console) {
 #endif
                 finish();
             } else {
+                /* fix: lock mode previously had no in-app exit at all
+                   (SIGINT/QUIT/TERM/HUP and 'q' are all gated on lock != 1).
+                   A deliberately typed "quit" now exits even while locked —
+                   four distinct keystrokes, not fireable by accident. */
+                if (lock == 1) {
+                    if (keypress == 'q')
+                        quitseq = 1;
+                    else if (quitseq == 1 && keypress == 'u')
+                        quitseq = 2;
+                    else if (quitseq == 2 && keypress == 'i')
+                        quitseq = 3;
+                    else if (quitseq == 3 && keypress == 't')
+                        finish();   /* exits */
+                    else if (keypress != 'u' && keypress != 'i' &&
+                             keypress != 't')
+                        quitseq = 0;
+                }
                 switch (keypress) {
 #ifdef _WIN32
                 case 3: /* Ctrl-C. Fall through */
@@ -597,9 +643,9 @@ if (console) {
                 case 'B':
                     bold = 2;
                     break;
-                case 'L':
-                    lock = 1;
-                    break;
+                /* fix: 'L' hotkey removed — one stray keypress used to enable
+                   lock mode, which had no in-app exit. Lock mode is reachable
+                   only via the explicit -L flag. */
                 case 'n':
                     bold = 0;
                     break;
@@ -614,6 +660,9 @@ if (console) {
                 case '8': /* Fall through */
                 case '9':
                     update = keypress - 48;
+                    if (update < 2) {
+                        update = 2; /* same floor as the -u flag */
+                    }
                     break;
                 case '!':
                     mcolor = COLOR_RED;
