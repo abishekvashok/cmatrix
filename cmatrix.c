@@ -658,7 +658,10 @@ if (console) {
             }
         }
         for (j = 0; j <= COLS - 1; j += 2) {
+            int column_updated = 0;
+
             if ((count > updates[j] || asynch == 0) && pause == 0) {
+                column_updated = 1;
 
                 /* I don't like old-style scrolling, yuck */
                 if (oldstyle) {
@@ -755,109 +758,111 @@ if (console) {
                 }
             }
             /* A simple hack */
-            if (!oldstyle) {
-                y = 1;
-                z = LINES;
-            } else {
-                y = 0;
-                z = LINES - 1;
-            }
-            for (i = y; i <= z; i++) {
-                move(i - y, j);
-
-                if (matrix[i][j].val == 0 || (matrix[i][j].is_head && !rainbow)) {
-                    if (console || xwindow) {
-                        attron(A_ALTCHARSET);
-                    }
-                    attron(COLOR_PAIR(COLOR_WHITE));
-                    if (bold) {
-                        attron(A_BOLD);
-                    }
-                    if (matrix[i][j].val == 0) {
-                        if (console || xwindow) {
-                            addch(183);
-                        } else {
-                            addch('&');
-                        }
-                    } else if (matrix[i][j].val == -1) {
-                        addch(' ');
-                    } else {
-                        addch(matrix[i][j].val);
-                    }
-
-                    attroff(COLOR_PAIR(COLOR_WHITE));
-                    if (bold) {
-                        attroff(A_BOLD);
-                    }
-                    if (console || xwindow) {
-                        attroff(A_ALTCHARSET);
-                    }
+            if (column_updated) {
+                if (!oldstyle) {
+                    y = 1;
+                    z = LINES;
                 } else {
-                    if (rainbow) {
-                        int randomColor = rand() % 6;
+                    y = 0;
+                    z = LINES - 1;
+                }
+                for (i = y; i <= z; i++) {
+                    move(i - y, j);
 
-                        switch (randomColor) {
-                            case 0:
-                                mcolor = COLOR_GREEN;
-                                break;
-                            case 1:
-                                mcolor = COLOR_BLUE;
-                                break;
-                            case 2:
-                                mcolor = COLOR_BLACK;
-                                break;
-                            case 3:
-                                mcolor = COLOR_YELLOW;
-                                break;
-                            case 4:
-                                mcolor = COLOR_CYAN;
-                                break;
-                            case 5:
-                                mcolor = COLOR_MAGENTA;
-                                break;
-                       }
-                    }
-                    attron(COLOR_PAIR(mcolor));
-                    if (matrix[i][j].val == 1) {
-                        if (bold) {
-                            attron(A_BOLD);
-                        }
-                        addch('|');
-                        if (bold) {
-                            attroff(A_BOLD);
-                        }
-                    } else {
+                    if (matrix[i][j].val == 0 || (matrix[i][j].is_head && !rainbow)) {
                         if (console || xwindow) {
                             attron(A_ALTCHARSET);
                         }
-                        if (bold == 2 ||
-                            (bold == 1 && matrix[i][j].val % 2 == 0)) {
+                        attron(COLOR_PAIR(COLOR_WHITE));
+                        if (bold) {
                             attron(A_BOLD);
                         }
-                        if (matrix[i][j].val == -1) {
+                        if (matrix[i][j].val == 0) {
+                            if (console || xwindow) {
+                                addch(183);
+                            } else {
+                                addch('&');
+                            }
+                        } else if (matrix[i][j].val == -1) {
                             addch(' ');
-                        } else if (lambda && matrix[i][j].val != ' ') {
-                            addstr("λ");
                         } else {
-                            /* addch doesn't seem to work with unicode
-                             * characters and there was no direct equivalent.
-                             * So, construct a c-style string with the character
-                             * and print that.
-                             */
-                            wchar_t char_array[2];
-                            char_array[0] = matrix[i][j].val;
-                            char_array[1] = 0;
-                            addwstr(char_array);
+                            addch(matrix[i][j].val);
                         }
-                        if (bold == 2 ||
-                            (bold == 1 && matrix[i][j].val % 2 == 0)) {
+
+                        attroff(COLOR_PAIR(COLOR_WHITE));
+                        if (bold) {
                             attroff(A_BOLD);
                         }
                         if (console || xwindow) {
                             attroff(A_ALTCHARSET);
                         }
+                    } else {
+                        if (rainbow) {
+                            int randomColor = rand() % 6;
+
+                            switch (randomColor) {
+                                case 0:
+                                    mcolor = COLOR_GREEN;
+                                    break;
+                                case 1:
+                                    mcolor = COLOR_BLUE;
+                                    break;
+                                case 2:
+                                    mcolor = COLOR_BLACK;
+                                    break;
+                                case 3:
+                                    mcolor = COLOR_YELLOW;
+                                    break;
+                                case 4:
+                                    mcolor = COLOR_CYAN;
+                                    break;
+                                case 5:
+                                    mcolor = COLOR_MAGENTA;
+                                    break;
+                           }
+                        }
+                        attron(COLOR_PAIR(mcolor));
+                        if (matrix[i][j].val == 1) {
+                            if (bold) {
+                                attron(A_BOLD);
+                            }
+                            addch('|');
+                            if (bold) {
+                                attroff(A_BOLD);
+                            }
+                        } else {
+                            if (console || xwindow) {
+                                attron(A_ALTCHARSET);
+                            }
+                            if (bold == 2 ||
+                                (bold == 1 && matrix[i][j].val % 2 == 0)) {
+                                attron(A_BOLD);
+                            }
+                            if (matrix[i][j].val == -1) {
+                                addch(' ');
+                            } else if (lambda && matrix[i][j].val != ' ') {
+                                addstr("λ");
+                            } else {
+                                /* addch doesn't seem to work with unicode
+                                 * characters and there was no direct equivalent.
+                                 * So, construct a c-style string with the character
+                                 * and print that.
+                                 */
+                                wchar_t char_array[2];
+                                char_array[0] = matrix[i][j].val;
+                                char_array[1] = 0;
+                                addwstr(char_array);
+                            }
+                            if (bold == 2 ||
+                                (bold == 1 && matrix[i][j].val % 2 == 0)) {
+                                attroff(A_BOLD);
+                            }
+                            if (console || xwindow) {
+                                attroff(A_ALTCHARSET);
+                            }
+                        }
+                        attroff(COLOR_PAIR(mcolor));
                     }
-                    attroff(COLOR_PAIR(mcolor));
                 }
             }
         }
